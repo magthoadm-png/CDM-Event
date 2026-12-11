@@ -145,7 +145,6 @@ body { font-family: 'Montserrat', sans-serif; background: var(--black); color: v
   <div class="stat-pill"><span class="val" id="sTotal">0</span><span class="lbl">Invités</span></div>
   <div class="stat-pill"><span class="val" id="sArrived">0</span><span class="lbl">Arrivés</span></div>
   <div class="stat-pill"><span class="val" id="sPending">0</span><span class="lbl">En attente</span></div>
-  <div class="stat-pill"><span class="val" id="sDue" style="color:var(--red)">0€</span><span class="lbl">À encaisser</span></div>
 </div>
 
 <div class="toolbar">
@@ -348,7 +347,6 @@ function stats() {
   document.getElementById('sTotal').textContent = guests.length;
   document.getElementById('sArrived').textContent = a;
   document.getElementById('sPending').textContent = guests.length - a;
-  document.getElementById('sDue').textContent = due>0 ? Math.round(due)+'€' : '0€';
 }
 
 function getList() {
@@ -394,7 +392,7 @@ function render() {
           ? '<div class="guest-line2">'
             + (g.peignoirReserve ? '<span class="ico">🛁 '+nbPeign(g)+'</span>' : '')
             + (g.bar > 0 ? '<span class="ico" title="'+g.bar+' bouteille(s) commandée(s)">🍾 '+g.bar+'</span>' : '')
-            + (du ? '<div class="due-badge"><span class="due-lbl">À encaisser</span><span class="due-val">'+Math.round(g.montantDu)+' €</span></div>' : '')
+            + (du ? '<div class="due-badge"><span class="due-lbl">Dû</span><span class="due-val">'+Math.round(g.montantDu)+' €</span></div>' : '')
             + '</div>'
           : '')
       + '<div class="guest-details">'
