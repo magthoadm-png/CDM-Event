@@ -80,6 +80,12 @@ body { font-family: 'Montserrat', sans-serif; background: var(--black); color: v
 .guest-list { padding: 0 16px 100px; display: flex; flex-direction: column; gap: 8px; }
 .guest-card { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .guest-card.arrived { border-color: rgba(76,175,122,0.4); }
+.guest-card.due { border: 2px solid var(--red); box-shadow: 0 0 0 1px rgba(217,83,79,0.25); }
+.due-badge { flex-shrink: 0; background: var(--red); color: #ffffff; border-radius: 10px; padding: 5px 10px; text-align: center; line-height: 1.1; font-family: 'Montserrat', sans-serif; }
+.due-badge .due-lbl { display: block; font-size: 8px; letter-spacing: 1px; text-transform: uppercase; font-weight: 600; }
+.due-badge .due-val { display: block; font-size: 17px; font-weight: 700; }
+.due-banner { background: rgba(217,83,79,0.15); border-top: 1px solid var(--red); color: #ffffff; font-size: 12px; padding: 8px 14px; display: flex; align-items: center; gap: 8px; }
+.due-banner strong { color: var(--red); font-size: 14px; }
 .guest-card-header { display: flex; align-items: center; padding: 12px 14px; gap: 10px; }
 .type-badge { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; }
 .type-C { background: rgba(201,168,76,0.15); color: var(--gold); border: 1px solid var(--gold-dim); }
@@ -134,10 +140,8 @@ body { font-family: 'Montserrat', sans-serif; background: var(--black); color: v
 <div class="stats-bar">
   <div class="stat-pill"><span class="val" id="sTotal">0</span><span class="lbl">Invités</span></div>
   <div class="stat-pill"><span class="val" id="sArrived">0</span><span class="lbl">Arrivés</span></div>
-  <div class="stat-pill"><span class="val" id="sPeignoir">0</span><span class="lbl">Peignoirs</span></div>
-  <div class="stat-pill"><span class="val" id="sRemis">0</span><span class="lbl">Remis</span></div>
-  <div class="stat-pill"><span class="val" id="sDue" style="color:var(--amber)">0€</span><span class="lbl">À encaisser</span></div>
-  <div class="stat-pill"><span class="val" id="sPaid" style="color:var(--green)">0€</span><span class="lbl">Encaissé</span></div>
+  <div class="stat-pill"><span class="val" id="sPending">0</span><span class="lbl">En attente</span></div>
+  <div class="stat-pill"><span class="val" id="sDue" style="color:var(--red)">0€</span><span class="lbl">À encaisser</span></div>
 </div>
 
 <div class="toolbar">
@@ -151,10 +155,6 @@ body { font-family: 'Montserrat', sans-serif; background: var(--black); color: v
     <button class="filter-btn active" id="fAll">Tous</button>
     <button class="filter-btn" id="fArrived">Arrivés</button>
     <button class="filter-btn" id="fPending">Attente</button>
-  </div>
-  <div class="toolbar-row">
-    <button class="filter-btn" id="fPeignoir">🛁 Peignoir</button>
-    <button class="filter-btn" id="fDue">€ Dû</button>
   </div>
 </div>
 
@@ -300,6 +300,7 @@ function parseData(text) {
       pseudo: c[1] || '',
       prenoms: c[2] || '',
       peignoirReserve: parseBool(c[3]),
+      nbPeignoirs: Math.max(0, parseInt((c[3]||'0').replace(/[^0-9]/g,''),10) || (parseBool(c[3]) ? 1 : 0)),
       peignoirRemis: false,
       montantDu: parseMoney(c[4]),
       bar: parseInt((c[5]||'0').replace(/[^0-9]/g,''),10) || 0,
@@ -325,21 +326,25 @@ function loadGuests(data) {
   toast(data.length + ' invités chargés');
 }
 
+function nbPeign(g) {
+  if (!g.peignoirReserve) return 0;
+  if (g.nbPeignoirs > 0) return g.nbPeignoirs;
+  return g.type === 'C' ? 2 : 1;
+}
+
+function estDu(g) { return (g.montantDu || 0) > 0; }
+
 function stats() {
-  var a=0,p=0,r=0,due=0,paid=0;
+  var a=0,due=0;
   for (var i=0;i<guests.length;i++) {
     var g=guests[i];
     if(g.arrive) a++;
-    if(g.peignoirReserve) p++;
-    if(g.peignoirRemis) r++;
-    if(g.montantDu>0) { if(g.paye) paid+=g.montantDu; else due+=g.montantDu; }
+    if(estDu(g)) due+=g.montantDu;
   }
   document.getElementById('sTotal').textContent = guests.length;
   document.getElementById('sArrived').textContent = a;
-  document.getElementById('sPeignoir').textContent = p;
-  document.getElementById('sRemis').textContent = r;
+  document.getElementById('sPending').textContent = guests.length - a;
   document.getElementById('sDue').textContent = due>0 ? Math.round(due)+'€' : '0€';
-  document.getElementById('sPaid').textContent = paid>0 ? Math.round(paid)+'€' : '0€';
 }
 
 function getList() {
@@ -369,36 +374,25 @@ function render() {
     var g = list[i];
     var id = String(g.id);
     var pTag = g.peignoirReserve
-      ? '<span style="font-size:10px;color:var(--gold);background:rgba(201,168,76,0.12);padding:2px 7px;border-radius:8px;border:1px solid var(--border)">🛁 Peignoir</span>'
+      ? '<span style="font-size:10px;color:var(--gold);background:rgba(201,168,76,0.12);padding:2px 7px;border-radius:8px;border:1px solid var(--border)">🛁 '+nbPeign(g)+' peignoir'+(nbPeign(g)>1?'s':'')+'</span>'
       : '<span style="font-size:10px;color:#ffffff;">Sans peignoir</span>';
     var sTag = g.arrive
       ? '<span style="font-size:10px;color:var(--green);background:rgba(76,175,122,0.12);padding:2px 8px;border-radius:8px;">✓ Arrivé</span>'
       : '<span style="font-size:10px;color:#ffffff;">En attente</span>';
-    html += '<div class="guest-card'+(g.arrive?' arrived':'')+'" data-id="'+id+'">'
+    var du = estDu(g);
+    html += '<div class="guest-card'+(g.arrive?' arrived':'')+(du?' due':'')+'" data-id="'+id+'">'
       + '<div class="guest-card-header">'
       + '<div class="type-badge type-'+g.type+'">'+g.type+'</div>'
       + '<div class="guest-names"><div class="pseudo">'+esc(g.pseudo)+'</div><div class="prenoms">'+esc(g.prenoms)+'</div></div>'
       + (g.peignoirReserve ? '<span style="font-size:18px;flex-shrink:0;">🛁</span>' : '')
       + (g.bar > 0 ? '<span style="font-size:18px;flex-shrink:0;" title="'+g.bar+' bouteille(s) commandée(s)">🍾</span>' : '')
+      + (du ? '<div class="due-badge"><span class="due-lbl">À encaisser</span><span class="due-val">'+Math.round(g.montantDu)+' €</span></div>' : '')
       + '<button class="arrived-toggle'+(g.arrive?' checked':'')+'" data-id="'+id+'">'+( g.arrive?'✓':'')+'</button>'
       + '</div>'
+      + (du ? '<div class="due-banner">💶 <span>Paiement à percevoir à l\'arrivée : <strong>'+Math.round(g.montantDu)+' €</strong></span></div>' : '')
       + '<div class="guest-details">'
-      + '<div class="detail-item"><div class="detail-label">Peignoir remis</div><div class="mini-toggle">'
-      + (g.peignoirReserve || g.peignoirRemis || g.peignoirDemande
-          ? '<button class="toggle-btn'+(g.peignoirRemis?' yes':'')+'" data-id="'+id+'" data-f="peignoirRemis" data-v="1">Oui</button>'
-            + '<button class="toggle-btn'+(!g.peignoirRemis?' no':'')+'" data-id="'+id+'" data-f="peignoirRemis" data-v="0">Non</button>'
-          : '<button class="toggle-btn" style="opacity:0.3;" data-id="'+id+'" data-f="peignoirRemis" data-v="1">Oui</button>'
-            + '<button class="toggle-btn no" style="opacity:0.3;" data-id="'+id+'" data-f="peignoirRemis" data-v="0">Non</button>')
-      + '</div></div>'
       + '<div class="detail-item"><div class="detail-label">Montant dû</div><div class="amount-row">'
       + '<input class="amount-input" type="number" min="0" step="1" value="'+(g.montantDu||'')+'" placeholder="0" data-id="'+id+'"><span style="font-size:11px;color:#ffffff;">€</span>'
-      + '</div></div>'
-      + '<div class="detail-item"><div class="detail-label">Paiement</div><div class="mini-toggle">'
-      + (g.montantDu > 0
-          ? '<button class="toggle-btn'+(g.paye?' yes':'')+'" data-id="'+id+'" data-f="paye" data-v="1">Payé</button>'
-            + '<button class="toggle-btn'+(!g.paye?' no':'')+'" data-id="'+id+'" data-f="paye" data-v="0">Dû</button>'
-          : '<button class="toggle-btn" style="opacity:0.3;cursor:default;" disabled>Payé</button>'
-            + '<button class="toggle-btn" style="opacity:0.3;cursor:default;" disabled>Dû</button>')
       + '</div></div>'
       + '<div class="detail-item"><div class="detail-label">Statut</div>'+sTag+'</div>'
       + '</div>'
@@ -476,9 +470,9 @@ function render() {
     inp.addEventListener('change', function() {
       var id = inp.getAttribute('data-id');
       for (var j=0;j<guests.length;j++) {
-        if (String(guests[j].id)===id) { guests[j].montantDu = parseFloat(inp.value)||0; break; }
+        if (String(guests[j].id)===id) { guests[j].montantDu = parseFloat(inp.value)||0; if (guests[j].montantDu === 0) toast(guests[j].pseudo+' a réglé'); break; }
       }
-      save(); stats();
+      save(); render();
     });
   });
 }
@@ -494,15 +488,11 @@ function setFilter(f) {
   document.getElementById('fAll').classList.toggle('active', f==='all');
   document.getElementById('fArrived').classList.toggle('active', f==='arrived');
   document.getElementById('fPending').classList.toggle('active', f==='pending');
-  document.getElementById('fPeignoir').classList.toggle('active', f==='peignoir');
-  document.getElementById('fDue').classList.toggle('active', f==='due');
   render();
 }
 document.getElementById('fAll').addEventListener('click', function(){ setFilter('all'); });
 document.getElementById('fArrived').addEventListener('click', function(){ setFilter('arrived'); });
 document.getElementById('fPending').addEventListener('click', function(){ setFilter('pending'); });
-document.getElementById('fPeignoir').addEventListener('click', function(){ setFilter('peignoir'); });
-document.getElementById('fDue').addEventListener('click', function(){ setFilter('due'); });
 
 // File import
 document.getElementById('btnFileOpen').addEventListener('click', function() {
@@ -619,6 +609,7 @@ document.getElementById('btnAddConfirm').addEventListener('click', function() {
     pseudo: pseudo,
     prenoms: document.getElementById('addPrenoms').value.trim(),
     peignoirReserve: newPeignoir,
+    nbPeignoirs: newPeignoir ? (newType === 'C' ? 2 : 1) : 0,
     peignoirRemis: false,
     montantDu: parseMoney(document.getElementById('addMontant').value),
     paye: false,
@@ -633,10 +624,10 @@ document.getElementById('btnAddConfirm').addEventListener('click', function() {
 
 // Export
 document.getElementById('btnExport').addEventListener('click', function() {
-  var rows = ['Type,Pseudo,Prénoms,Peignoir réservé,Peignoir remis,Montant dû,Payé,Arrivé'];
+  var rows = ['Type,Pseudo,Prénoms,Peignoirs réservés,Peignoir remis,Montant dû,Payé,Arrivé'];
   guests.forEach(function(g) {
     rows.push([g.type, g.pseudo, g.prenoms,
-      g.peignoirReserve?'oui':'non',
+      (g.peignoirReserve ? nbPeign(g) : 0),
       g.peignoirRemis?'oui':'non',
       g.montantDu||0,
       g.paye?'oui':'non',
