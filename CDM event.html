@@ -87,6 +87,9 @@ body { font-family: 'Montserrat', sans-serif; background: var(--black); color: v
 .guest-line2 { display: flex; align-items: center; gap: 10px; padding: 0 14px 12px 52px; flex-wrap: wrap; }
 .guest-line2 .ico { font-size: 13px; color: var(--gold); background: rgba(201,168,76,0.12); border: 1px solid var(--border); border-radius: 10px; padding: 4px 9px; white-space: nowrap; }
 .guest-line2 .due-badge { margin-left: auto; display: flex; align-items: baseline; gap: 6px; }
+.pay-btn { background: var(--green); color: #ffffff; border: none; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; font-family: 'Montserrat', sans-serif; cursor: pointer; }
+.paid-tag { margin-left: auto; background: rgba(76,175,122,0.15); color: var(--green); border: 1px solid var(--green); border-radius: 10px; padding: 4px 10px; font-size: 12px; font-weight: 600; font-family: 'Montserrat', sans-serif; cursor: pointer; }
+.btl { flex-basis: 100%; font-size: 13px; color: var(--gold); line-height: 1.4; }
 .guest-line2 .due-badge .due-lbl, .guest-line2 .due-badge .due-val { display: inline; }
 .due-banner { background: rgba(217,83,79,0.15); border-top: 1px solid var(--red); color: #ffffff; font-size: 12px; padding: 8px 14px; display: flex; align-items: center; gap: 8px; }
 .due-banner strong { color: var(--red); font-size: 14px; }
@@ -307,6 +310,7 @@ function parseData(text) {
       peignoirRemis: false,
       montantDu: parseMoney(c[4]),
       bar: parseInt((c[5]||'0').replace(/[^0-9]/g,''),10) || 0,
+      bouteilles: c.slice(6).join(sep === ',' ? ', ' : ' ').trim(),
       paye: false,
       arrive: false
     });
@@ -335,7 +339,7 @@ function nbPeign(g) {
   return g.type === 'C' ? 2 : 1;
 }
 
-function estDu(g) { return (g.montantDu || 0) > 0; }
+function estDu(g) { return (g.montantDu || 0) > 0 && !g.paye; }
 
 function stats() {
   var a=0,due=0;
@@ -388,11 +392,13 @@ function render() {
       + '<div class="guest-names"><div class="pseudo">'+esc(g.pseudo)+'</div><div class="prenoms">'+esc(g.prenoms)+'</div></div>'
       + '<button class="arrived-toggle'+(g.arrive?' checked':'')+'" data-id="'+id+'">'+( g.arrive?'✓':'')+'</button>'
       + '</div>'
-      + ((g.peignoirReserve || g.bar > 0 || du)
+      + ((g.peignoirReserve || g.bar > 0 || g.montantDu > 0)
           ? '<div class="guest-line2">'
             + (g.peignoirReserve ? '<span class="ico">🛁 '+nbPeign(g)+'</span>' : '')
-            + (g.bar > 0 ? '<span class="ico" title="'+g.bar+' bouteille(s) commandée(s)">🍾 '+g.bar+'</span>' : '')
-            + (du ? '<div class="due-badge"><span class="due-lbl">Dû</span><span class="due-val">'+Math.round(g.montantDu)+' €</span></div>' : '')
+            + (du ? '<div class="due-badge"><span class="due-lbl">Dû</span><span class="due-val">'+Math.round(g.montantDu)+' €</span></div>'
+                    + '<button class="pay-btn" data-pay="'+id+'">Payé</button>' : '')
+            + (g.paye && g.montantDu > 0 ? '<button class="paid-tag" data-unpay="'+id+'" title="Annuler le paiement">✓ Payé '+Math.round(g.montantDu)+' €</button>' : '')
+            + (g.bar > 0 ? '<div class="btl">🍾 '+(g.bouteilles ? esc(g.bouteilles) : g.bar+' bouteille'+(g.bar>1?'s':'')+' commandée'+(g.bar>1?'s':''))+'</div>' : '')
             + '</div>'
           : '')
       + '<div class="guest-details">'
@@ -413,6 +419,22 @@ function render() {
       + '</div>';
   }
   el.innerHTML = html;
+
+  el.querySelectorAll('[data-pay],[data-unpay]').forEach(function(btn) {
+    btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      var id = btn.getAttribute('data-pay') || btn.getAttribute('data-unpay');
+      var pay = btn.hasAttribute('data-pay');
+      for (var j=0;j<guests.length;j++) {
+        if (String(guests[j].id)===id) {
+          guests[j].paye = pay;
+          toast(guests[j].pseudo + (pay ? ' a réglé' : ' : paiement annulé'));
+          break;
+        }
+      }
+      save(); render();
+    });
+  });
 
   el.querySelectorAll('.arrived-toggle').forEach(function(btn) {
     btn.addEventListener('click', function(e) {
@@ -475,7 +497,7 @@ function render() {
     inp.addEventListener('change', function() {
       var id = inp.getAttribute('data-id');
       for (var j=0;j<guests.length;j++) {
-        if (String(guests[j].id)===id) { guests[j].montantDu = parseFloat(inp.value)||0; if (guests[j].montantDu === 0) toast(guests[j].pseudo+' a réglé'); break; }
+        if (String(guests[j].id)===id) { guests[j].montantDu = parseFloat(inp.value)||0; guests[j].paye = false; break; }
       }
       save(); render();
     });
